@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laptop Memory Agent</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: Inter, Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1e293b, #020617);
+      color: #e5e7eb;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 30px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1000px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 28px;
+      padding: 32px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 42px;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      margin-top: 8px;
+      color: #94a3b8;
+      font-size: 16px;
+    }
+
+    .status-card {
+      background: rgba(30, 41, 59, 0.8);
+      padding: 18px 22px;
+      border-radius: 20px;
+      min-width: 180px;
+      text-align: center;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .status-dot {
+      width: 16px;
+      height: 16px;
+      background: #22c55e;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 20px #22c55e;
+      margin-right: 8px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      padding: 15px 24px;
+      border-radius: 16px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+    }
+
+    .start {
+      background: linear-gradient(135deg, #22c55e, #14b8a6);
+      color: white;
+    }
+
+    .stop {
+      background: linear-gradient(135deg, #f97316, #ef4444);
+      color: white;
+    }
+
+    .clear {
+      background: #334155;
+      color: #e5e7eb;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 20px;
+    }
+
+    .panel {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 22px;
+      padding: 22px;
+      min-height: 300px;
+    }
+
+    .panel h2 {
+      margin-top: 0;
+      color: #f8fafc;
+      font-size: 22px;
+    }
+
+    #conversation {
+      height: 430px;
+      max-height: 430px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-right: 8px;
+    }
+
+    .msg {
+      padding: 14px 16px;
+      border-radius: 16px;
+      line-height: 1.5;
+      max-width: 90%;
+    }
+
+    .user {
+      background: #2563eb;
+      align-self: flex-end;
+    }
+
+    .assistant {
+      background: #475569;
+      align-self: flex-start;
+    }
+
+    #log {
+      white-space: pre-wrap;
+      color: #cbd5e1;
+      font-size: 14px;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+
+    .recording {
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { box-shadow: 0 0 0 18px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+
+    @media (max-width: 800px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      h1 {
+        font-size: 32px;
+      }
+
+      .header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Laptop Memory Agent</h1>
+        <div class="subtitle">Browser microphone → remote GPU backend → AI response</div>
+      </div>
+
+      <div class="status-card">
+        <span class="status-dot" id="dot"></span>
+        <span id="statusText">Ready</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="start" id="startBtn">🎙 Start Recording</button>
+      <button class="stop" id="stopBtn">⏹ Stop & Send</button>
+      <button class="clear" id="clearBtn">🧹 Clear</button>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>Conversation</h2>
+        <div id="conversation"></div>
+      </div>
+
+      <div class="panel">
+        <h2>System Logs</h2>
+        <pre id="log"></pre>
+      </div>
+    </div>
+  </div>
+  <script>
+  let audioContext = null;
+  let processor = null;
+  let source = null;
+  let stream = null;
+
+  let chunks = [];
+  let isRecording = false;
+  let isStartingRecording = false;
+  let isSending = false;
+  let silenceStart = null;
+  let currentStatus = "idle";
+  let recordingStartTime = null;
+  let dashboardWs = null;
+  let autoRestartTimer = null;
+
+  let voiceStarted = false;
+  let speechFrameCount = 0;
+  let totalFrameCount = 0;
+
+  let assistantBuffer = "";
+
+  // Local UI conversation copy.
+  // This prevents old/stale backend "state" events from clearing messages that were just received.
+  let localConversation = [];
+
+  const VOICE_START_THRESHOLD = 0.02;
+  const MIN_SPEECH_FRAMES = 8;
+  const SILENCE_THRESHOLD = 0.015;
+  const SILENCE_DURATION_MS = 2200;
+  const MIN_RECORDING_MS = 1500;
+  const AUTO_RESTART_DELAY_MS = 2500;
+
+  const logBox = document.getElementById("log");
+  const conversation = document.getElementById("conversation");
+  const statusText = document.getElementById("statusText");
+  const dot = document.getElementById("dot");
+
+  function log(msg) {
+    logBox.textContent += `[${new Date().toLocaleTimeString()}] ${msg}\n`;
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function setStatus(text, color = "#22c55e") {
+    // Only update UI label/color here.
+    // currentStatus should represent backend state and is updated from websocket messages.
+    statusText.textContent = text;
+    dot.style.background = color;
+    dot.style.boxShadow = `0 0 20px ${color}`;
+  }
+
+  function normalizeText(text) {
+    return (text || "").trim().replace(/\s+/g, " ");
+  }
+
+  function pushLocalMessage(role, text, speaker = null) {
+    const cleanText = normalizeText(text);
+    if (!cleanText) return;
+
+    const last = localConversation[localConversation.length - 1];
+
+    // Avoid duplicate transcript/response when backend sends both transcript and state.
+    if (
+      last &&
+      last.role === role &&
+      normalizeText(last.text) === cleanText
+    ) {
+      return;
+    }
+
+    localConversation.push({
+      role,
+      text: cleanText,
+      speaker
+    });
+
+    renderConversation(localConversation);
+  }
+
+  function renderConversation(messages) {
+    conversation.innerHTML = "";
+
+    messages.forEach((msg) => {
+      if (!msg.text || !msg.text.trim()) return;
+
+      const div = document.createElement("div");
+      div.className = `msg ${msg.role === "user" ? "user" : "assistant"}`;
+
+      if (msg.speaker && msg.role === "user") {
+        div.textContent = `[${msg.speaker}] ${msg.text}`;
+      } else {
+        div.textContent = msg.text;
+      }
+
+      conversation.appendChild(div);
+    });
+
+    requestAnimationFrame(() => {
+      conversation.scrollTop = conversation.scrollHeight;
+    });
+  }
+
+  // function mergeBackendConversation(backendConversation) {
+  //   if (!Array.isArray(backendConversation)) return;
+
+  //   const cleanedBackend = backendConversation
+  //     .filter((msg) => msg && msg.text && msg.text.trim())
+  //     .map((msg) => ({
+  //       role: msg.role === "user" ? "user" : "assistant",
+  //       text: normalizeText(msg.text),
+  //       speaker: msg.speaker || null
+  //     }));
+
+  //   // Important:
+  //   // Only let backend state replace local UI if it is longer.
+  //   // Shorter/stale state events should not erase newly appended transcript messages.
+  //   if (cleanedBackend.length > localConversation.length) {
+  //     localConversation = cleanedBackend;
+  //     renderConversation(localConversation);
+  //   }
+  // }
+  function mergeBackendConversation(backendConversation) {
+  if (!Array.isArray(backendConversation)) return;
+
+  const cleanedBackend = backendConversation
+    .filter((msg) => msg && msg.text && msg.text.trim())
+    .map((msg) => ({
+      role: msg.role === "user" ? "user" : "assistant",
+      text: normalizeText(msg.text),
+      speaker: msg.speaker || null
+    }));
+
+  if (cleanedBackend.length >= localConversation.length) {
+    localConversation = cleanedBackend;
+    renderConversation(localConversation);
+  }
+}
+
+  
+
+  function floatTo16BitPCM(float32Array) {
+    const buffer = new ArrayBuffer(float32Array.length * 2);
+    const view = new DataView(buffer);
+
+    for (let i = 0; i < float32Array.length; i++) {
+      let s = Math.max(-1, Math.min(1, float32Array[i]));
+      view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+
+    return buffer;
+  }
+
+  function downsampleBuffer(buffer, inputRate, outputRate = 16000) {
+    if (inputRate === outputRate) return buffer;
+
+    const ratio = inputRate / outputRate;
+    const newLength = Math.round(buffer.length / ratio);
+    const result = new Float32Array(newLength);
+
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+
+    while (offsetResult < result.length) {
+      const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+
+      let accum = 0;
+      let count = 0;
+
+      for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
+        accum += buffer[i];
+        count++;
+      }
+
+      result[offsetResult] = count > 0 ? accum / count : 0;
+      offsetResult++;
+      offsetBuffer = nextOffsetBuffer;
+    }
+
+    return result;
+  }
+
+  function getVolume(samples) {
+    let sum = 0;
+
+    for (let i = 0; i < samples.length; i++) {
+      sum += samples[i] * samples[i];
+    }
+
+    return Math.sqrt(sum / samples.length);
+  }
+
+  function scheduleAutoRestart(reason = "auto") {
+    if (autoRestartTimer) {
+      clearTimeout(autoRestartTimer);
+      autoRestartTimer = null;
+    }
+
+    autoRestartTimer = setTimeout(() => {
+      if (
+        !isRecording &&
+        !isStartingRecording &&
+        !isSending &&
+        currentStatus === "listening"
+      ) {
+        startRecording();
+        log(`Recording restarted by ${reason}.`);
+      }
+    }, AUTO_RESTART_DELAY_MS);
+  }
+
+  async function sendAudio() {
+    if (!chunks.length) {
+      log("No audio captured.");
+      return;
+    }
+
+    if (!voiceStarted || speechFrameCount < MIN_SPEECH_FRAMES) {
+      log("No real speech detected. Audio not sent.");
+      chunks = [];
+      return;
+    }
+
+    const blob = new Blob(chunks, { type: "application/octet-stream" });
+    const arrayBuffer = await blob.arrayBuffer();
+
+    if (arrayBuffer.byteLength < 8000) {
+      log("Ignored tiny audio.");
+      chunks = [];
+      return;
+    }
+
+    const wsProtocol = location.protocol === "https:" ? "wss://" : "ws://";
+    const basePath = location.pathname.replace(/\/$/, "");
+    const ws = new WebSocket(wsProtocol + location.host + basePath + "/mic");
+
+    ws.binaryType = "arraybuffer";
+
+    ws.onopen = () => {
+      log("Mic WebSocket opened: " + ws.url);
+      ws.send(arrayBuffer);
+      log("Audio sent: " + arrayBuffer.byteLength + " bytes");
+      ws.close();
+
+      setStatus("Processing", "#38bdf8");
+    };
+
+    ws.onerror = () => {
+      log("Mic WebSocket error. Check backend terminal.");
+      setStatus("Error", "#ef4444");
+    };
+  }
+
+  async function startRecording() {
+    if (isRecording || isStartingRecording || isSending) {
+      log("Recording start ignored because recorder is busy.");
+      return;
+    }
+
+    if (
+      currentStatus !== "idle" &&
+      currentStatus !== "Ready" &&
+      currentStatus !== "ready" &&
+      currentStatus !== "listening"
+    ) {
+      log(`Not starting recording because status=${currentStatus}`);
+      return;
+    }
+
+    isStartingRecording = true;
+
+    chunks = [];
+    silenceStart = null;
+    recordingStartTime = Date.now();
+
+    voiceStarted = false;
+    speechFrameCount = 0;
+    totalFrameCount = 0;
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      audioContext = new AudioContext();
+      source = audioContext.createMediaStreamSource(stream);
+      processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+      processor.onaudioprocess = async (event) => {
+        if (!isRecording || isSending) return;
+
+        const input = event.inputBuffer.getChannelData(0);
+        const volume = getVolume(input);
+
+        totalFrameCount++;
+
+        if (volume > VOICE_START_THRESHOLD) {
+          voiceStarted = true;
+          speechFrameCount++;
+          silenceStart = null;
+        }
+
+        // Do not store or send pure silence before the user actually speaks.
+        if (!voiceStarted) {
+          return;
+        }
+
+        const downsampled = downsampleBuffer(input, audioContext.sampleRate, 16000);
+        chunks.push(floatTo16BitPCM(downsampled));
+
+        const elapsed = Date.now() - recordingStartTime;
+
+        if (elapsed < MIN_RECORDING_MS) {
+          return;
+        }
+
+        if (volume < SILENCE_THRESHOLD) {
+          if (!silenceStart) silenceStart = Date.now();
+
+          if (Date.now() - silenceStart > SILENCE_DURATION_MS) {
+            if (speechFrameCount < MIN_SPEECH_FRAMES) {
+              log("Silence detected, but not enough speech. Restarting listen mode.");
+              stopRecordingOnly();
+              currentStatus = "listening";
+              setStatus("Ready", "#22c55e");
+              scheduleAutoRestart("not enough speech");
+              return;
+            }
+
+            log("Speech ended. Auto sending...");
+            await stopAndSend();
+          }
+        } else {
+          silenceStart = null;
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioContext.destination);
+
+      isRecording = true;
+      isStartingRecording = false;
+
+      setStatus("Recording", "#ef4444");
+      dot.classList.add("recording");
+
+      log("Recording started. Speak now; it will auto-send after silence.");
+    } catch (err) {
+      isStartingRecording = false;
+      isRecording = false;
+      log("Microphone error: " + err.message);
+      setStatus("Mic Error", "#ef4444");
+    }
+  }
+
+  async function stopAndSend() {
+    if (!isRecording || isSending) return;
+
+    isSending = true;
+    isRecording = false;
+    isStartingRecording = false;
+
+    if (processor) processor.disconnect();
+    if (source) source.disconnect();
+    if (stream) stream.getTracks().forEach((track) => track.stop());
+    if (audioContext) await audioContext.close();
+
+    processor = null;
+    source = null;
+    stream = null;
+    audioContext = null;
+
+    dot.classList.remove("recording");
+    setStatus("Sending", "#f97316");
+
+    await sendAudio();
+
+    chunks = [];
+    silenceStart = null;
+
+    isSending = false;
+  }
+
+  function stopRecordingOnly() {
+    isRecording = false;
+    isStartingRecording = false;
+
+    if (processor) processor.disconnect();
+    if (source) source.disconnect();
+    if (stream) stream.getTracks().forEach((track) => track.stop());
+
+    processor = null;
+    source = null;
+    stream = null;
+
+    if (audioContext) {
+      audioContext.close().catch(() => {});
+      audioContext = null;
+    }
+
+    chunks = [];
+    silenceStart = null;
+
+    dot.classList.remove("recording");
+  }
+
+  document.getElementById("startBtn").onclick = startRecording;
+  document.getElementById("stopBtn").onclick = stopAndSend;
+
+  document.getElementById("clearBtn").onclick = () => {
+    logBox.textContent = "";
+    conversation.innerHTML = "";
+    localConversation = [];
+    setStatus("Ready", "#22c55e");
+  };
+
+  const wsProtocol = location.protocol === "https:" ? "wss://" : "ws://";
+  const basePath = location.pathname.replace(/\/$/, "");
+
+  dashboardWs = new WebSocket(wsProtocol + location.host + basePath + "/ws");
+
+  dashboardWs.onopen = () => {
+    log("Dashboard WebSocket connected.");
+  };
+
+  dashboardWs.onerror = () => {
+    log("Dashboard WebSocket error.");
+  };
+
+  dashboardWs.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+
+    if (msg.type === "status") {
+      const status = msg.data.status;
+      currentStatus = status;
+
+      if (status === "listening") {
+        setStatus("Ready", "#22c55e");
+        scheduleAutoRestart("backend listening");
+      } else if (status === "thinking" || status === "processing") {
+        setStatus("Processing", "#38bdf8");
+      } else if (status === "speaking") {
+        setStatus("Speaking", "#a78bfa");
+      } else {
+        setStatus(status, "#22c55e");
+      }
+    }
+
+    if (msg.type === "state") {
+      if (msg.data.status) {
+        currentStatus = msg.data.status;
+
+        if (currentStatus === "listening") {
+          setStatus("Ready", "#22c55e");
+          scheduleAutoRestart("state listening");
+        } else if (currentStatus === "thinking" || currentStatus === "processing") {
+          setStatus("Processing", "#38bdf8");
+        } else if (currentStatus === "speaking") {
+          setStatus("Speaking", "#a78bfa");
+        }
+      }
+
+      if (msg.data.conversation) {
+        mergeBackendConversation(msg.data.conversation);
+      }
+    }
+
+    if (msg.type === "log") {
+      log(msg.data.msg);
+    }
+
+    if (msg.type === "transcript") {
+      pushLocalMessage("user", msg.data.text, msg.data.speaker || null);
+    }
+
+    if (msg.type === "response_start") {
+      assistantBuffer = "";
+    }
+
+    if (msg.type === "token") {
+      assistantBuffer += msg.data.token;
+    }
+
+    if (msg.type === "response_end") {
+      const finalText = msg.data.text || assistantBuffer;
+      pushLocalMessage("assistant", finalText);
+
+      // Do not restart recording here.
+      // Restart only when backend sends status/state = listening.
+      setStatus("Speaking", "#a78bfa");
+    }
+
+    if (msg.type === "emotion") {
+      log(`Emotion: ${msg.data.label} (${msg.data.score})`);
+    }
+  };
+</script>
+</body>
+</html>
